@@ -24,11 +24,14 @@ export function fightScreen(G) {
   // ---- picture
   function scenery() {
     const d = b.state.map.draw, cut = inside ? 0 : 9;
-    if (d) return { things: [], sprites: [...d.props, ...d.buildings.flatMap((x) => paint.building(x, cut))] };
+    if (d) return { things: [], sprites: [...d.props.map(paint.prop), ...d.buildings.flatMap((x) => paint.building(x, cut))] };
     const s = G.game.settlement;
     return { things: [...s.junk.map(paint.junk), ...s.structures.map(paint.structure)], sprites: s.buildings.flatMap((x) => paint.building(x, cut)) };
   }
   let backdrop;
+  const floor = () => view.setGround((b.state.map.draw?.ground ?? G.campTiles()).map(paint.prop));
+  const canTurn = () => paint.canTurn() || location.hash === '#debug';
+  function turnView(way) { view.setTurn(view.turn + way); floor(); backdrop = scenery(); for (const e of $('floaters').querySelectorAll('b:not(.tag)')) e.remove(); people(); marks(); sfx('click'); }
   function people() { paint.show({ ...backdrop, units: [...shown.values()].filter((u) => (!u.gone || u.pose) && !(inside && u.z > 1)) }); tags(); }
   function tags() {
     document.querySelectorAll('#floaters .tag').forEach((e) => e.remove());
@@ -71,7 +74,7 @@ export function fightScreen(G) {
   function top() {
     const s = b.state;
     put('top', h('span', { class: 'chip' }, t(G.game.battle?.encounter ?? 'raid')), hunt ? h('span', { class: 'chip' }, 'Searched ', h('b', {}, `${hunt.place.filter((s) => s.searched).length} of ${hunt.place.length}`)) : h('span', { class: 'chip' }, 'Foes ', h('b', {}, b.standing('enemy').length)),
-      hasUpper() ? btn(inside ? (b.slabs.length ? 'Show upstairs' : 'Show the roof') : 'Look inside', () => { inside = !inside; backdrop = scenery(); aim = null; redraw(); }, { 'aria-pressed': inside ? 'true' : 'false' }) : null, btn('Menu', G.menu, { class: 'right' }));
+      hasUpper() ? btn(inside ? (b.slabs.length ? 'Show upstairs' : 'Show the roof') : 'Look inside', () => { inside = !inside; backdrop = scenery(); aim = null; redraw(); }, { 'aria-pressed': inside ? 'true' : 'false' }) : null, canTurn() ? h('div', { class: 'turns' }, btn('↺', () => turnView(-1), { 'aria-label': 'Turn the view left' }), btn('↻', () => turnView(1), { 'aria-label': 'Turn the view right' })) : null, btn('Menu', G.menu, { class: 'right' }));
   }
   function panel() {
     if (hunt) {
@@ -214,14 +217,14 @@ export function fightScreen(G) {
   return {
     enter(battle) {
       b = battle; live++; played = b.state.log.length; sel = spots = aim = target = busy = hunt = null; inside = false; effects = []; $('world').hidden = false; document.body.classList.add('nobar'); put('bar');
-      const m = b.state.map; view.setGround(m.draw?.ground ?? G.campTiles()); view.setBox(0, 0, m.width, m.height);
+      const m = b.state.map; floor(); view.setBox(0, 0, m.width, m.height);
       shown = new Map(b.state.units.map((u) => { const foe = b.state.units.filter((v) => v.side !== u.side).sort((p, q) => Math.hypot(p.pos.x - u.pos.x, p.pos.y - u.pos.y) - Math.hypot(q.pos.x - u.pos.x, q.pos.y - u.pos.y))[0]; return [u.id, { type: u.type, side: u.side, label: name(u), ...u.pos, facing: facingTo(u.pos, foe.pos), left: b.left(u), gone: u.down }]; }));
       for (const u of shown.values()) if (u.gone && paint.clip(u, 'down')) u.pose = { clip: 'down', k: 1 };
       music(G.game.battle.raid ? 'raid' : 'fight');
       backdrop = scenery(); const me = b.standing('player')[0] ?? b.state.units[0]; view.lookAt(me.pos.x, me.pos.y, me.pos.z, innerWidth < 700 ? .6 : .85);
       redraw(); enemies(live);
     },
-    leave() { live++; hunt = null; view.setMarks([]); put('floaters'); },
+    leave() { live++; hunt = null; view.setMarks([]); put('floaters'); view.setTurn(0); },
     camera: () => { if (b) tags(); },
     tap(px, py) {
       if (hunt) { huntTap(px, py); return; }

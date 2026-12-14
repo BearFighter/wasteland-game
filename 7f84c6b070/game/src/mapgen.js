@@ -6,9 +6,9 @@ import { Rng } from './rng.js';
 
 export const housePieces = (data, name) => readPieces(data.places.houses[name].rows, data.kit);
 
-const EDGE = 28;                                               // metres of ground drawn beyond the map
+const MARGIN = 28;                                             // metres of ground drawn beyond the map
 // The ground pictures for any lot, with a margin so the edge of the world is off screen.
-export function groundTiles(rng, W, H, { road = null, weeds = 5, ground = 'dirt' } = {}) {
+export function groundTiles(rng, W, H, { road = null, weeds = 5, ground = 'dirt', edge: EDGE = MARGIN } = {}) {
   const G = [], two = () => rng.pick(['a', 'b']);
   for (let y = H + EDGE; y >= -EDGE; y -= 4) for (let x = -EDGE; x <= W + EDGE; x += 4) G.push([`tile_${ground}_${two()}`, x, y]);
   if (road !== null) {

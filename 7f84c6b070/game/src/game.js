@@ -8,6 +8,7 @@ import { generateMap } from './mapgen.js';
 import { Ground } from './paths.js';
 import { Rng } from './rng.js';
 import { newSettlement, settlementMap } from './settlement.js';
+import { emptyBags } from './sharing.js';
 
 export const SAVE_VERSION = 2;
 const newSeed = (game) => { const rng = new Rng(game.rng), n = Math.floor(rng.next() * 4294967296); game.rng = rng.state; return n; };
@@ -17,7 +18,7 @@ export function newGame(data, { companion, seed = 1, name = null }) {
   return {
     version: SAVE_VERSION, rng: seed >>> 0,
     party: [{ id: 'p1', type: 'wanderer', name, weapons: [...data.units.wanderer.weapons] }, { id: 'p2', type: companion, name: null, weapons: [...data.units[companion].weapons] }],
-    settlers: [], nextPerson: 1, trips: 0, lastRaid: 0, raid: null, settlement: newSettlement(data, seed),
+    settlers: [], nextPerson: 1, trips: 0, lastRaid: 0, raid: null, settlement: newSettlement(data, seed), pack: emptyBags(), gifts: [],
     town: { nextId: 1, home: null, landmarks: [], rides: [], riding: null }, fights: [], battle: null,
   };
 }
@@ -67,8 +68,8 @@ export function startRaid(data, game) {                        // fought in the 
 export function endEncounter(data, game) {
   const { encounter, state, raid, spot, ride, place } = game.battle ?? {};
   need(state?.over, 'fight_not_finished');
-  const won = state.over.winner === 'player', e = data.encounters[encounter], r = won ? e?.reward ?? {} : {}, s = game.settlement;
-  s.money += r.money ?? 0;
+  const won = state.over.winner === 'player', e = data.encounters[encounter], r = won ? e?.reward ?? {} : {}, s = game.pack;      // what is found goes into your pack, see sharing.js
+  game.settlement.money += r.money ?? 0;
   for (const [bag, more] of [[s.materials, r.materials], [s.items, r.items]]) for (const [k, n] of Object.entries(more ?? {})) bag[k] = (bag[k] ?? 0) + n;
   const result = { encounter, won, rounds: state.round, down: state.units.filter((u) => u.side === 'player' && u.down).map((u) => u.id), news: [], found: {} };
   const old = won && e?.place && !place ? fillPlace(data, new Rng(newSeed(game)), e.place) : [];      // a fight saved before things to search stood on the map: hand it all over
@@ -95,12 +96,13 @@ export function searchSpot(data, game, who, id) {
   need(canSearch(game), 'nothing_to_search');
   const s = toSearch(game).find((e) => e.id === id), u = game.battle.state.units.find((e) => e.id === who); need(s && u, 'no_such_thing', { id });
   need(Math.abs((u.pos.z ?? 0) - (s.z ?? 0)) < 0.5 && (s.body ? Math.hypot(u.pos.x - s.x, u.pos.y - s.y) : pointPolyDist(u.pos, rectPoly(s.x, s.y, ...data.loot.spots[s.type].size, 0))) < 1, 'too_far_away');
-  return search(game.battle.place, id, s.body ? game.settlement.items : game.settlement.materials);
+  return search(game.battle.place, id, s.body ? game.pack.items : game.pack.materials);
 }
 
 export const save = (game) => JSON.stringify(game);
 export function load(data, text) {
   const game = JSON.parse(text);
   need(game.version === SAVE_VERSION, 'save_from_another_version', { version: game.version });
+  game.pack ??= emptyBags(); game.gifts ??= [];                 // saves from before there was a pack
   return { game, battle: game.battle ? new Battle(data, game.battle.state) : null };
 }

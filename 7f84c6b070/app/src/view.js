@@ -360,20 +360,32 @@ export async function createView(host, base = new URL('../../art/web/data/', imp
   }
   renderer.setAnimationLoop(() => { api.onFrame?.(performance.now()); draw(); });
 
+  // ---- looking from another side. The camera and the sun never move: the world is turned under them in quarter turns, anticlockwise
+  // seen from above, and everything that comes in or goes out of this file in world metres passes through here. Which picture shows a
+  // thing from its other side is up to draw.js. The sun therefore always falls the same way on the screen.
+  let turn = 0, edges = null;
+  const there = (x, y) => [[x, y], [-y, x], [-x, -y], [y, -x]][turn], back = (x, y) => [[x, y], [y, -x], [-x, -y], [-y, x]][turn];
+  const placed = (list) => (turn ? list.map(([id, x, y, ...more]) => [id, ...there(x, y), ...more]) : list);
+  const turned = (tris) => (turn ? tris.map((t) => ({ ...t, p: t.p.map(([x, y, z]) => [...there(x, y), z]) })) : tris);
+  const at3 = (x, y, z) => screen(...there(x, y), z);
+
   const api = {
     sprites: S, view, apply, renderer, need, figures: man.figures ?? {},
     has: (id) => Boolean(S[id]),
-    setGround(list) { ground.fill(list); dirty = true; },
-    setObjects(list) { const o = order(list.map(([i, x, y, z = 0, dye]) => [i, x, y, z, dye])).map(([i, x, y, z, dye], n) => [i, x, y, z, n + 1, dye]); for (const s of sets) { const mine = inSet(o, s); if (mine.length || s.count) { s.body.fill(mine); s.casters.fill(mine); s.shadows.fill(mine); } s.count = mine.length; } dirty = true; },
-    setHidden(list, tris = []) { const o = list.map((g) => [...g.at.slice(0, 3), g.at[3] ?? 0, g.tint]); for (const s of sets) { const mine = inSet(o, s); if (mine.length || s.ghosts) s.hidden.fill(mine); s.ghosts = mine.length; } hiddenSolids.fill(tris); dirty = true; },   // [{ at: [id, x, y, z], tint: [r, g, b] }]
-    setSolids(tris) { solids.fill(tris); dirty = true; },
-    setMarks(tris) { marks.fill(tris); dirty = true; },
-    setBox(x0, y0, x1, y1) { const c = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => screen(x, y)); view.box = [Math.min(...c.map((p) => p[0])), Math.min(...c.map((p) => p[1])) - 120, Math.max(...c.map((p) => p[0])), Math.max(...c.map((p) => p[1]))]; },
-    lookAt(x, y, z = 0, zoom = view.zoom) { [view.x, view.y] = screen(x, y, z); view.zoom = zoom; apply(); },
+    setGround(list) { ground.fill(placed(list)); dirty = true; },
+    get turn() { return turn; },
+    // The caller shows the scene again afterwards. The middle of the screen stays the middle.
+    setTurn(n) { const [w, h] = size(), m = api.toWorld(w / 2, h / 2); turn = ((n % 4) + 4) % 4; if (edges) api.setBox(...edges); api.lookAt(m.x, m.y); },
+    setObjects(list) { const o = order(placed(list).map(([i, x, y, z = 0, dye]) => [i, x, y, z, dye])).map(([i, x, y, z, dye], n) => [i, x, y, z, n + 1, dye]); for (const s of sets) { const mine = inSet(o, s); if (mine.length || s.count) { s.body.fill(mine); s.casters.fill(mine); s.shadows.fill(mine); } s.count = mine.length; } dirty = true; },
+    setHidden(list, tris = []) { const o = placed(list.map((g) => [...g.at.slice(0, 3), g.at[3] ?? 0, g.tint])); for (const s of sets) { const mine = inSet(o, s); if (mine.length || s.ghosts) s.hidden.fill(mine); s.ghosts = mine.length; } hiddenSolids.fill(turned(tris)); dirty = true; },   // [{ at: [id, x, y, z], tint: [r, g, b] }]
+    setSolids(tris) { solids.fill(turned(tris)); dirty = true; },
+    setMarks(tris) { marks.fill(turned(tris)); dirty = true; },
+    setBox(x0, y0, x1, y1) { edges = [x0, y0, x1, y1]; const c = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => at3(x, y, 0)); view.box = [Math.min(...c.map((p) => p[0])), Math.min(...c.map((p) => p[1])) - 120, Math.max(...c.map((p) => p[0])), Math.max(...c.map((p) => p[1]))]; },
+    lookAt(x, y, z = 0, zoom = view.zoom) { [view.x, view.y] = at3(x, y, z); view.zoom = zoom; apply(); },
     fit() { view.zoom = fitZoom() * .98; view.x = (view.box[0] + view.box[2]) / 2; view.y = (view.box[1] + view.box[3]) / 2; apply(); },
     zoomBy(f) { const [w, h] = size(); zoomAt(f, w / 2, h / 2); },
-    toScreen(x, y, z = 0) { const [a, b] = screen(x, y, z); return [(a - cam.left) * view.zoom, (b - cam.top) * view.zoom]; },
-    toWorld(px, py, z = 0) { const a = (cam.left + px / view.zoom) / W.x[0], b = (cam.top + py / view.zoom - z * W.y[2]) / W.y[0]; return { x: (a + b) / 2, y: (a - b) / 2, z }; },
+    toScreen(x, y, z = 0) { const [a, b] = at3(x, y, z); return [(a - cam.left) * view.zoom, (b - cam.top) * view.zoom]; },
+    toWorld(px, py, z = 0) { const a = (cam.left + px / view.zoom) / W.x[0], b = (cam.top + py / view.zoom - z * W.y[2]) / W.y[0]; const [x, y] = back((a + b) / 2, (a - b) / 2); return { x, y, z }; },
   };
   resize();
   return api;

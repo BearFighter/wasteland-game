@@ -1,6 +1,7 @@
 // Between fights: settlers, the party, camp level, raids, landmarks and rides. The numbers live in data/life.json.
 import { need } from './errors.js';
 import { Rng } from './rng.js';
+import { beaconOf } from './settlement.js';
 
 export const beds = (data, g) => g.settlement.structures.reduce((n, s) => n + (data.structures[s.type].gives?.beds ?? 0), 0);
 export const people = (g) => [...g.party, ...g.settlers];
@@ -15,7 +16,7 @@ export function campLevel(data, g) {
 export function afterTrip(data, g, won) {                      // runs once when a fight away from camp ends
   const news = [], A = data.life.arrivals, R = data.life.raids;
   g.trips++;
-  if ((won || !A.afterWins) && (!A.needsFreeBed || beds(data, g) > settled(data, g))) {
+  if ((won || !A.afterWins) && (!A.needsBeacon || beaconOf(g.settlement)) && (!A.needsFreeBed || beds(data, g) > settled(data, g))) {
     const rng = new Rng(g.rng), taken = new Set(people(g).map((p) => p.name)), free = A.names.filter((n) => !taken.has(n));
     const name = free.length ? rng.pick(free) : `Settler ${g.nextPerson}`;
     g.rng = rng.state;

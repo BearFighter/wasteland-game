@@ -77,11 +77,24 @@ export function addStructure(data, s, type, { x, y, turn = 0 }, how = 'materials
   const e = { id: s.nextId++, type, x, y, turn, on: true, paid: { how, cost } };
   s.structures.push(e); return e;
 }
+// ---- the radio beacon: it names the place, and every upgrade widens the land on all four sides
+export const beaconOf = (s) => s.structures.find((e) => e.type === 'radio_beacon') ?? null;
+export const beaconLevel = (s) => { const b = beaconOf(s); return b ? b.level ?? 1 : 0; };
+export const stage = (data, s) => data.life.beacon.levels[beaconLevel(s) - 1]?.stage ?? 'camp';
+export const nextBeacon = (data, s) => (beaconOf(s) ? data.life.beacon.levels[beaconLevel(s)] ?? null : null);
+export function upgradeBeacon(data, s, how = 'materials') {
+  need(beaconOf(s), 'no_beacon_here'); const t = nextBeacon(data, s); need(t, 'beacon_at_its_best');
+  pay(s, how, price(data, t, how, 'radio_beacon')); beaconOf(s).level = beaconLevel(s) + 1; widen(s, t.widen ?? 0); return t.widen ?? 0;
+}
+function widen(s, d) {                                        // the corner of the lot is always 0, 0, so everything on it moves along
+  s.lot = { ...s.lot, width: s.lot.width + 2 * d, depth: s.lot.depth + 2 * d, grown: (s.lot.grown ?? 0) + d };
+  for (const e of [...s.junk, ...s.structures, ...s.buildings]) { e.x += d; e.y += d; }
+}
 export function moveStructure(data, s, id, { x, y, turn = 0 }) {
   const e = s.structures[find(s.structures, id)];
   needRoom(data, s, [rectPoly(x, y, ...data.structures[e.type].size, turn)], id); Object.assign(e, { x, y, turn }); return e;
 }
-export function removeStructure(data, s, id) { return refund(data, s, s.structures.splice(find(s.structures, id), 1)[0].paid); }
+export function removeStructure(data, s, id) { need(s.structures[find(s.structures, id)].type !== 'radio_beacon' || beaconLevel(s) < 2, 'beacon_holds_the_land'); return refund(data, s, s.structures.splice(find(s.structures, id), 1)[0].paid); }
 
 // ---- custom buildings
 export function startBuilding(data, s, { x, y, turn = 0 }, how = 'materials', type = 'floor') {

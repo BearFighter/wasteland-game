@@ -43,6 +43,7 @@ export function checkData(d) {
   for (const id of Object.keys(d.places.houses)) for (const p of problems(housePieces(d, id), d.kit)) out.push(`places.${id}: ${JSON.stringify(p.piece)}: ${p.code}`);
   for (const [id, k] of Object.entries(d.places.kinds)) { for (const p of Object.keys(k.props)) say(d.places.props[p], `places.${id}: no prop called "${p}"`); for (const h of k.houses) say(d.places.houses[h], `places.${id}: no house called "${h}"`); }
   for (const l of [...Object.values(d.life.raids.groups), [d.life.arrivals.type]]) for (const u of l) say(d.units[u], `life: no unit called "${u}"`);
+  say(d.life.beacon.levels.length && d.life.beacon.levels.every((l, i) => d.text[l.stage] && (!i || (num(l.price) && num(l.widen) && Object.keys(l.materials).every((m) => mats.has(m))))), 'life.beacon: every level needs a stage with a name, and every upgrade a price, a width and materials that exist');
   for (const l of Object.values(d.life.landmarks.pools)) for (const e of l) say(d.encounters[e], `life: no encounter called "${e}"`);
   for (const id of [...Object.keys(d.structures), ...Object.keys(d.kit.pieces), ...Object.keys(d.junk), ...Object.keys(d.loot.spots)]) say(d.text[id], `text: no name for ${id}`);
   if (d.startingLot.ruin) for (const p of problems(readPieces(d.startingLot.ruin.rows, d.kit), d.kit)) out.push(`starting_lot.ruin: ${JSON.stringify(p.piece)}: ${p.code}`);

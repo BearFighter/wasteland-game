@@ -1,22 +1,22 @@
 // The camp: clear junk, place structures, put buildings together piece by piece, look after people. All rules are the engine's.
 import * as S from '../../game/src/settlement.js';
 import * as L from '../../game/src/life.js';
+import { unpack } from '../../game/src/sharing.js';
 import { buildingShapes } from '../../game/src/building.js';
 import { pointInPoly, rectPoly } from '../../game/src/geometry.js';
-import { groundTiles } from '../../game/src/mapgen.js';
 import { Ground } from '../../game/src/paths.js';
-import { Rng } from '../../game/src/rng.js';
 import { RuleError } from '../../game/src/errors.js';
 import { area, outline, ring } from './shapes.js';
 import { facingTo } from './draw.js';
 import { music, sfx } from './sound.js';
+import { bagWords, beaconWords, chestSheet } from './store.js';
 import { $, bag, btn, closeSheet, dial, floater, h, put, sheet, toast, deny } from './ui.js';
 
 const SIDES = ['s', 'e', 'n', 'w'], GOOD = '#b9cf86', BAD = '#e0715a';
 
 export function campScreen(G) {
   const { data, view, paint, t } = G;
-  let mode = null, picked = null, folk = new Map(), ground = null, walking = null, work = null, tiles = null;
+  let mode = null, picked = null, folk = new Map(), ground = null, walking = null, work = null;
   const s = () => G.game.settlement;
   const ask = (f) => { try { return f(); } catch (e) { if (!(e instanceof RuleError)) throw e; deny(t(e.code)); return null; } };
   const why = (f) => { const keep = G.game.settlement; G.game.settlement = structuredClone(keep); try { f(G.game.settlement); return null; } catch (e) { if (!(e instanceof RuleError)) throw e; return e.code; } finally { G.game.settlement = keep; } };
@@ -68,10 +68,10 @@ export function campScreen(G) {
     const cleared = ask(() => build(s(), mode, how));
     if (!cleared) { redraw(); return; }
     sfx(data.kit.pieces[mode.type] ? 'knock' : 'place'); if (how === 'money') sfx('coins');
-    const again = data.kit.pieces[mode.type] && !mode.moving;
+    const again = data.kit.pieces[mode.type] && !mode.moving, founded = mode.type === 'radio_beacon' && !mode.moving;
     G.save(); settle();
     if (again) { mode.at = null; } else mode = null;
-    redraw();
+    redraw(); if (founded) { sfx('win', { vary: 0 }); toast(`The camp is a ${t(S.stage(data, s())).toLowerCase()} now.`); }
   }
   function ghost() {                                            // the thing about to be built: its picture, and a green or red outline
     const m = mode, out = { things: [], sprites: [], marks: [] };
@@ -140,8 +140,8 @@ export function campScreen(G) {
 
   // ---- words around the picture
   function top() {
-    const st = s(), lvl = L.campLevel(data, G.game), keys = Object.entries(st.materials).filter(([, n]) => n);
-    put('top', h('span', { class: 'chip' }, 'Camp ', h('b', {}, lvl.level)), h('span', { class: 'chip' }, 'Money ', h('b', {}, st.money)), keys.map(([k, n]) => h('span', { class: 'chip' }, `${t(k)} `, h('b', {}, n))), btn('Menu', G.menu, { class: 'right' }));
+    const st = s(), keys = Object.entries(st.materials).filter(([, n]) => n);
+    put('top', h('span', { class: 'chip' }, h('b', {}, t(S.stage(data, st)))), h('span', { class: 'chip' }, 'Money ', h('b', {}, st.money)), keys.map(([k, n]) => h('span', { class: 'chip' }, `${t(k)} `, h('b', {}, n))), btn('Menu', G.menu, { class: 'right' }));
   }
   function bar() {
     if (mode || walking || work) { put('bar'); return; }
@@ -197,11 +197,22 @@ export function campScreen(G) {
       return;
     }
     if (picked.kind === 'junk') put('panel', h('h2', {}, t(o.type)), h('p', { class: 'dim' }, `Gives ${bag(data.junk[o.type].yields)}.`), h('div', { class: 'row' }, btn('Clear it', () => clear(o), { class: 'go' })));
-    else if (picked.kind === 'structure') put('panel', h('h2', {}, t(o.type)), data.structures[o.type].gives ? h('p', { class: 'dim' }, `Gives ${bag(data.structures[o.type].gives)}.`) : null, h('div', { class: 'row' },
-      btn('Move', () => { mode = { type: o.type, turn: o.turn, at: { x: o.x, y: o.y }, moving: o.id }; picked = null; redraw(); }),
-      btn('Take down', () => { const back = ask(() => S.removeStructure(data, s(), o.id)); if (back) { sfx('take_down'); toast(`Got back ${bag(back)}.`); picked = null; G.save(); settle(); redraw(); } })));
+    else if (o.type === 'radio_beacon' && picked.kind === 'structure') {
+      const w = beaconWords(data, t, s()), c = w.next, st = s();
+      put('panel', h('h2', {}, w.title), h('p', { class: 'dim' }, w.text), c ? h('p', { class: 'dim' }, `You have ${bag(Object.fromEntries(Object.keys(c.materials).map((k) => [k, st.materials[k] ?? 0])))}.`) : null,
+        h('div', { class: 'row' }, c ? [btn(`Upgrade: ${bag(c.materials)}`, () => upgrade('materials'), { class: 'go', disabled: !S.canPay(st.materials, c.materials) }), btn(`Pay: ${c.price} money`, () => upgrade('money'), { disabled: st.money < c.price })] : null, ...ownRow(o)));
+    } else if (picked.kind === 'structure') put('panel', h('h2', {}, t(o.type)), data.structures[o.type].gives ? h('p', { class: 'dim' }, `Gives ${bag(data.structures[o.type].gives)}.`) : null, h('div', { class: 'row' }, o.type === 'storage_chest' ? btn('Open it', () => chestSheet(G, s(), redraw), { class: 'go' }) : null, ...ownRow(o)));
     else put('panel', h('h2', {}, 'Your building'), h('p', { class: 'dim' }, broken(o).length ? `${o.pieces.length} pieces, ${broken(o).length} of them broken. Repair those, and fill the gaps with new walls.` : `${o.pieces.length} pieces.`), h('div', { class: 'row' }, broken(o).length ? btn('Repair panels', () => { mode = { repairing: o.id, storey: 9, piece: null }; picked = null; redraw(); }, { class: 'go' }) : null, btn('Add pieces', buildSheet, broken(o).length ? {} : { class: 'go' }), btn('Take pieces down', () => { mode = { removing: o.id, storey: Math.max(...o.pieces.map((p) => p.storey)) }; picked = null; redraw(); }), btn('Knock it all down', () => knockDown(o))));
   }
+  const ownRow = (o) => [btn('Move', () => { mode = { type: o.type, turn: o.turn, at: { x: o.x, y: o.y }, moving: o.id }; picked = null; redraw(); }),
+    o.type === 'radio_beacon' && S.beaconLevel(s()) > 1 ? null : btn('Take down', () => { const back = ask(() => S.removeStructure(data, s(), o.id)); if (back) { sfx('take_down'); toast(`Got back ${bag(back)}.`); picked = null; G.save(); settle(); redraw(); } })];
+  function upgrade(how) {
+    const was = S.stage(data, s()), d = ask(() => S.upgradeBeacon(data, s(), how)); if (d === null) return;
+    for (const f of folk.values()) { f.x += d; f.y += d; }       // the land grew on every side, and the lot still starts at 0, 0
+    const z = view.view.zoom, b = S.beaconOf(s()), now = S.stage(data, s()); G.save(); land(); settle(); view.lookAt(b.x, b.y, 1, z); redraw(); sfx('craft'); if (how === 'money') sfx('coins');
+    if (now !== was) { sfx('win', { vary: 0 }); toast(`This place is a ${t(now).toLowerCase()} now.`); } else toast(`There is more land to build on.`);
+  }
+  const land = () => { const { lot } = s(); view.setGround(G.campTiles()); view.setBox(-3, -3, lot.width + 3, lot.depth + 3); };
   function knockDown(o) {
     sheet('Knock the whole building down?', [h('p', {}, 'You get back part of what it is made of.'), h('div', { class: 'row' }, btn('Knock it down', () => { closeSheet(); const back = ask(() => S.removeBuilding(data, s(), o.id)); if (!back) return; sfx('take_down'); sfx('clear'); toast(`Got back ${bag(back)}.`); picked = null; G.save(); settle(); redraw(); }, { class: 'alarm' }))]);
   }
@@ -269,15 +280,15 @@ export function campScreen(G) {
         spare.map((k) => btn(`Carry the ${t(k).toLowerCase()}`, act(() => L.equip(data, g, p.id, k))))));
     };
     sheet('People', [h('h3', {}, `Your party, ${g.party.length} of ${data.life.partyLimit}`), h('div', { class: 'list' }, g.party.map(card)), h('h3', {}, 'At the camp'), g.settlers.length ? h('div', { class: 'list' }, g.settlers.map((p) => card(p))) : h('p', { class: 'dim' }, 'Nobody yet.'),
-      h('p', { class: 'dim' }, `Beds: ${L.beds(data, g)}. New people turn up after a win when there is a free bed.`)]);
+      h('p', { class: 'dim' }, `Beds: ${L.beds(data, g)}. ${S.beaconOf(s()) ? 'The radio beacon brings new people in after a win, when there is a free bed.' : 'Nobody knows you are here. A settlement radio beacon would bring people in.'}`)]);
   }
 
   return {
     enter() {
       document.body.classList.remove('nobar'); $('world').hidden = false; music('camp');
-      const st = s(); tiles ??= groundTiles(new Rng(7), st.lot.width, st.lot.depth, { weeds: 9 });
-      view.setGround(tiles); view.setBox(-3, -3, st.lot.width + 3, st.lot.depth + 3); mode = picked = walking = work = null; dial(view, null); for (const f of folk.values()) { delete f.pose; delete f.walked; } settle(true);
-      const me = folk.get('p1'); view.lookAt(me?.x ?? 15, me?.y ?? 15, 0, Math.min(.8, Math.max(.5, innerWidth / 1500))); redraw();
+      const got = unpack(G.game); if (got) { G.save(); toast(`Put away: ${bagWords(t, got)}.`); }
+      land(); mode = picked = walking = work = null; dial(view, null); for (const f of folk.values()) { delete f.pose; delete f.walked; } settle(true);
+      const me = folk.get('p1'); view.lookAt(me?.x ?? s().lot.width / 2, me?.y ?? s().lot.depth / 2, 0, Math.min(.8, Math.max(.5, innerWidth / 1500))); redraw();
     },
     leave() { mode = picked = walking = work = null; dial(view, null); view.setMarks([]); },
     frame: step, refresh: () => { if (!walking && !work) settle(); redraw(); },

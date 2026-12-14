@@ -12,9 +12,9 @@ export function ring(x, y, z, radius, width, color, alpha = .9) {
   const n = 28, c = hex(color, alpha), at = (k, r) => [x + Math.cos((k / n) * 2 * Math.PI) * r, y + Math.sin((k / n) * 2 * Math.PI) * r, z];
   return Array.from({ length: n }, (_, k) => [{ p: [at(k, radius), at(k + 1, radius), at(k + 1, radius + width)], c }, { p: [at(k, radius), at(k + 1, radius + width), at(k, radius + width)], c }]).flat();
 }
-export function box(poly, z0, z1, color) {                    // lit from the art's own sun side
+export function box(poly, z0, z1, color, turn = 0) {          // lit from the art's own sun side, however the view is turned
   const tone = (k) => { const [r, g, b] = hex(color); return [r * k, g * k, b * k, 1]; }, out = area(poly, z1, color, 1).map((t) => ({ ...t, c: tone(1) }));
-  poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, n = [(q[1] - p[1]) / L, -(q[0] - p[0]) / L], k = .5 + .3 * Math.max(0, -n[0] * .47 - n[1] * .56), c = tone(k);
+  poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, m = [(q[1] - p[1]) / L, -(q[0] - p[0]) / L], n = [m, [-m[1], m[0]], [-m[0], -m[1]], [m[1], -m[0]]][turn], k = .5 + .3 * Math.max(0, -n[0] * .47 - n[1] * .56), c = tone(k);
     out.push({ p: [[...p, z0], [...q, z0], [...q, z1]], c }, { p: [[...p, z0], [...q, z1], [...p, z1]], c }); });
   return out;
 }

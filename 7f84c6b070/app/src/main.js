@@ -9,6 +9,7 @@ import { painter } from './draw.js';
 import { campScreen } from './camp.js';
 import { fightScreen } from './fight.js';
 import { townScreen } from './town.js';
+import { visitScreen } from './visit.js';
 import { sfx, sound } from './sound.js';
 import { $, bag, btn, closeSheet, h, put, sheet, toast, deny, words } from './ui.js';
 
@@ -17,12 +18,13 @@ const G = { game: null, battle: null };
 let screens, now = null, warned = false;
 
 G.save = () => { try { localStorage.setItem(SLOT, R.save(G.game)); } catch { if (!warned) { warned = true; toast('This browser would not store the save. Use Menu, Save to a file.'); } } };
-G.go = (name, arg) => { closeSheet(); now?.leave?.(); $('title')?.remove(); now = screens[name]; now.enter(arg); };
+G.go = (name, ...arg) => { closeSheet(); now?.leave?.(); $('title')?.remove(); now = screens[name]; now.enter(...arg); };
 // Waits for the pictures of everyone in the next scene, but never for long: whoever is late is drawn as a plain shape until they arrive.
 const ready = (then, types) => { let slow = setTimeout(() => toast('Getting everyone ready…'), 500); return Promise.race([G.paint.need(types, G.battle?.state.map.draw?.buildings ?? []), new Promise((r) => setTimeout(r, 12000))]).finally(() => clearTimeout(slow)).then(then); };
 const fighters = () => G.battle.state.units.map((u) => u.type), campers = () => [...G.game.party, ...G.game.settlers].map((p) => p.type);
 G.fight = (start) => { try { G.battle = start(R); } catch (e) { if (!(e instanceof RuleError)) throw e; deny(G.t(e.code)); return; } G.from = G.game.battle.raid ? 'camp' : 'town'; G.save(); const b = G.battle; return ready(() => { if (G.battle === b) G.go('fight', b); }, fighters()); };
-G.campTiles = () => groundTiles(new Rng(7), G.game.settlement.lot.width, G.game.settlement.lot.depth, { weeds: 9 });
+// The same ground however far the camp has grown: made once, large enough for the widest, and moved along with everything on the lot.
+G.campTiles = (lot = G.game.settlement.lot) => { const L = G.data.startingLot, most = G.data.life.beacon.levels.reduce((n, l) => n + (l.widen ?? 0), 0), d = lot.grown ?? 0; return groundTiles(new Rng(7), L.width, L.depth, { weeds: 9, edge: 28 + most }).map(([id, x, y]) => [id, x + d, y + d]); };
 
 G.fightOver = () => {
   const { t } = G, raid = G.game.battle.raid, searched = G.game.battle.place && G.battle.state.over.winner === 'player', r = R.endEncounter(G.data, G.game), everyone = [...G.game.party, ...G.game.settlers], back = () => G.go(G.game.raid || raid ? 'camp' : G.from);
@@ -51,7 +53,7 @@ async function title() {
 try {
   G.data = await loadData((f) => fetch(new URL(`../../game/data/${f}.json`, import.meta.url)).then((r) => { if (!r.ok) throw new Error(`${f}.json: ${r.status}`); return r.json(); }));
   G.t = words(G.data); G.view = await createView($('world')); G.paint = painter(G.view, G.data);
-  screens = { camp: campScreen(G), fight: fightScreen(G), town: townScreen(G) };
+  screens = { camp: campScreen(G), fight: fightScreen(G), town: townScreen(G), visit: visitScreen(G) };
   G.view.onTap = (x, y) => { if (!$('title')) now?.tap(x, y); }; G.view.onFrame = (ms) => now?.frame?.(ms); G.view.onCamera = () => now?.camera?.();
   const kept = localStorage.getItem(SLOT);
   if (kept) { try { await openSave(kept); } catch (e) { console.error(e); localStorage.setItem(`${SLOT}-old`, kept); await title(); toast("The old save does not fit this version. A copy was kept."); } } else await title();
