@@ -6,8 +6,11 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#221d18">
   <title>Wasteland game</title>
-  <link rel="stylesheet" href="./305161f73d/app/style.css">
-  <script type="importmap">{ "imports": { "three": "./305161f73d/art/web/vendor/three/three.module.js", "three/addons/": "./305161f73d/art/web/vendor/three/addons/" } }</script>
+  <link rel="stylesheet" href="./2dfd3b78e4/app/style.css">
+  <script type="importmap">{ "imports": { "three": "./2dfd3b78e4/art/web/vendor/three/three.module.js", "three/addons/": "./2dfd3b78e4/art/web/vendor/three/addons/" } }</script>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
 </head>
 <body>
   <main id="world" aria-label="Game world"></main>
@@ -19,6 +22,7 @@
   <div id="sheet" role="dialog" aria-modal="true" hidden></div>
   <div id="toast" role="status"></div>
   <p id="boot">Loading the wasteland…</p>
-  <script type="module" src="./305161f73d/app/src/main.js"></script>
+  <script type="module" src="./2dfd3b78e4/app/src/main.js"></script>
+  <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch((e) => console.error(e));</script>
 </body>
 </html>
