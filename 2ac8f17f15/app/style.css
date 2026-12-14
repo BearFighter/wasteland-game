@@ -70,3 +70,8 @@ input[type="text"] { width: 100%; min-height: 44px; padding: 8px 12px; border-ra
 @media (prefers-reduced-motion: reduce) { #floaters b { animation-duration: 2.4s; animation-name: fade; } @keyframes fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } } }
 #top, #panel, #bar { z-index: 2; }
 #title { z-index: 3; }
+
+
+/* how far along someone's work is, over the thing they work on (camp.js) */
+.dial { position: absolute; left: 0; top: 0; width: 64px; height: 9px; padding: 2px; border-radius: 6px; background: rgba(29, 26, 23, .88); pointer-events: none; }
+.dial i { display: block; height: 100%; border-radius: 4px; background: #f0c987; transform-origin: left; transform: scaleX(0); }

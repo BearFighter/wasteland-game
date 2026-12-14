@@ -16,7 +16,7 @@ const SIDES = ['s', 'e', 'n', 'w'], GOOD = '#b9cf86', BAD = '#e0715a';
 
 export function campScreen(G) {
   const { data, view, paint, t } = G;
-  let mode = null, picked = null, folk = new Map(), ground = null, walking = null, tiles = null;
+  let mode = null, picked = null, folk = new Map(), ground = null, walking = null, work = null, tiles = null;
   const s = () => G.game.settlement;
   const ask = (f) => { try { return f(); } catch (e) { if (!(e instanceof RuleError)) throw e; deny(t(e.code)); return null; } };
   const why = (f) => { const keep = G.game.settlement; G.game.settlement = structuredClone(keep); try { f(G.game.settlement); return null; } catch (e) { if (!(e instanceof RuleError)) throw e; return e.code; } finally { G.game.settlement = keep; } };
@@ -144,18 +144,23 @@ export function campScreen(G) {
     put('top', h('span', { class: 'chip' }, 'Camp ', h('b', {}, lvl.level)), h('span', { class: 'chip' }, 'Money ', h('b', {}, st.money)), keys.map(([k, n]) => h('span', { class: 'chip' }, `${t(k)} `, h('b', {}, n))), btn('Menu', G.menu, { class: 'right' }));
   }
   function bar() {
-    if (mode) { put('bar'); return; }
+    if (mode || walking || work) { put('bar'); return; }
     put('bar', btn('Build', buildSheet), btn('People', peopleSheet), btn('Make', makeSheet), btn('Town map', () => G.go('town'), { class: 'go' }));
   }
   function costLine(c, how) { return how === 'money' ? `${c.price} money` : bag(c.materials ?? {}); }
   const broken = (b) => b.pieces.filter((p) => p.broken);
   function repair(how) {
-    if (!ask(() => S.repairPiece(data, s(), mode.repairing, mode.piece, how))) return;
-    sfx('knock'); setTimeout(() => sfx('knock'), 230); if (how === 'money') sfx('coins'); mode.piece = null; G.save(); settle();
-    if (!broken(s().buildings.find((e) => e.id === mode.repairing)).length) { toast('Every panel is whole again.'); mode = null; }
-    redraw();
+    const b = s().buildings.find((e) => e.id === mode.repairing), p = mode.piece, poly = buildingShapes({ ...b, pieces: [p] }, data.kit).walls.map((w) => w.poly).sort((q, r) => span(r) - span(q))[0];
+    const at = { x: poly.reduce((n, c) => n + c[0], 0) / 4, y: poly.reduce((n, c) => n + c[1], 0) / 4 }, crew = L.people(G.game).filter((q) => folk.has(q.id) && data.units[q.type].group !== 'companion');
+    const go = crew.map((q) => ({ who: q.id, way: approach(q.id, at, [.75, .95, 1.15, 1.35, 1.6]) })).filter((e) => e.way).sort((q, r) => q.way.length - r.way.length)[0];
+    if (!go) { deny('Nobody can get to that panel.'); return; }
+    toWork({ ...go, at, clip: 'hammer', seconds: data.settings.settlement.repairSeconds, done: () => {
+      if (ask(() => S.repairPiece(data, s(), b.id, p, how)) && how === 'money') sfx('coins');
+      if (mode?.repairing === b.id) { mode.piece = null; if (!broken(b).length) { toast('Every panel is whole again.'); mode = null; } }
+    } });
   }
   function panel() {
+    if (walking || work) { put('panel', h('p', { class: 'dim' }, (walking ?? work).clip === 'hammer' ? (work ? 'Hammering it back together…' : 'On the way to fix it…') : work ? 'Clearing it…' : 'On the way…')); return; }
     if (mode?.repairing) {
       const p = mode.piece, c = p && S.repairCost(data, p), st = s();
       put('panel', h('h2', {}, p ? `Broken ${t(p.type).toLowerCase()}` : 'Repair panels'), h('p', { class: 'dim' }, p ? `You have ${bag(Object.fromEntries(Object.keys(c.materials).map((k) => [k, st.materials[k] ?? 0])))}.` : 'Tap one of the marked panels.'),
@@ -190,7 +195,7 @@ export function campScreen(G) {
       else put('panel');
       return;
     }
-    if (picked.kind === 'junk') put('panel', h('h2', {}, t(o.type)), h('p', { class: 'dim' }, `Gives ${bag(data.junk[o.type].yields)}.`), h('div', { class: 'row' }, btn('Clear it', () => clear(o), { class: 'go', disabled: Boolean(walking) })));
+    if (picked.kind === 'junk') put('panel', h('h2', {}, t(o.type)), h('p', { class: 'dim' }, `Gives ${bag(data.junk[o.type].yields)}.`), h('div', { class: 'row' }, btn('Clear it', () => clear(o), { class: 'go' })));
     else if (picked.kind === 'structure') put('panel', h('h2', {}, t(o.type)), data.structures[o.type].gives ? h('p', { class: 'dim' }, `Gives ${bag(data.structures[o.type].gives)}.`) : null, h('div', { class: 'row' },
       btn('Move', () => { mode = { type: o.type, turn: o.turn, at: { x: o.x, y: o.y }, moving: o.id }; picked = null; redraw(); }),
       btn('Take down', () => { const back = ask(() => S.removeStructure(data, s(), o.id)); if (back) { sfx('take_down'); toast(`Got back ${bag(back)}.`); picked = null; G.save(); settle(); redraw(); } })));
@@ -201,28 +206,55 @@ export function campScreen(G) {
   }
   const storeyRow = () => h('div', { class: 'row' }, Array.from({ length: data.kit.storeys }, (_, i) => btn(i ? `Floor ${i + 1}` : 'Ground', () => { mode.storey = i; mode.at = null; redraw(); }, { 'aria-pressed': mode.storey === i ? 'true' : 'false' })));
 
-  function clear(j) {                                           // walk over, then clear it
-    const me = folk.get('p1'), f = ground.reach({ pos: me, radius: .35 }), poly = rectPoly(j.x, j.y, ...data.junk[j.type].size, j.turn);
+  // ---- people at work: one of them walks over, faces the thing, and works on it for a while
+  const span = (poly) => Math.max(Math.hypot(poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]), Math.hypot(poly[2][0] - poly[1][0], poly[2][1] - poly[1][1]));
+  function approach(who, at, reach, clearOf = null) {           // the shortest way to a spot beside a thing
+    const f = ground.reach({ pos: folk.get(who), radius: .35 });
     let way = null;
-    for (let k = 0; k < 24; k++) { const a = k / 24 * 2 * Math.PI; for (let r = .8; r < 4; r += .4) { const p = { x: j.x + Math.cos(a) * r, y: j.y + Math.sin(a) * r, z: 0 }; if (pointInPoly(p, poly)) continue; const w = f.to(p); if (w) { if (!way || w.length < way.length) way = w; break; } } }
-    const done = () => {
-      const got = ask(() => S.clearJunk(data, s(), j.id)); if (got) sfx('clear');
-      walking = null; picked = null;
-      if (got) Object.entries(got).forEach(([k, n], i) => setTimeout(() => floater(view, `+${n} ${t(k)}`, j.x, j.y, .6, 'var(--leaf)'), i * 260));
-      G.save(); settle(); redraw();
-    };
-    if (way && way.length > .2) walking = { path: way.path, length: way.length, start: performance.now(), speed: Math.max(4.5, way.length / 2.5), done }; else done();
-    panel();
+    for (let k = 0; k < 24; k++) { const a = k / 24 * 2 * Math.PI; for (const r of reach) { const p = { x: at.x + Math.cos(a) * r, y: at.y + Math.sin(a) * r, z: 0 }; if (clearOf && pointInPoly(p, clearOf)) continue; const w = f.to(p); if (w) { if (!way || w.length < way.length) way = w; break; } } }
+    return way;
   }
+  function toWork(job) {
+    const go = () => { work = { ...job, start: performance.now(), k: 0, beat: -1, x: job.at.x, y: job.at.y }; Object.assign(folk.get(job.who), { facing: facingTo(folk.get(job.who), job.at) }); redraw(); };
+    picked = null;
+    if (job.way && job.way.length > .2) { walking = { ...job, path: job.way.path, length: job.way.length, start: performance.now(), speed: Math.max(4.5, job.way.length / 2.5), then: go }; redraw(); } else go();
+  }
+  function clear(j) {
+    const poly = rectPoly(j.x, j.y, ...data.junk[j.type].size, j.turn), way = approach('p1', j, Array.from({ length: 8 }, (_, i) => .8 + i * .4), poly);
+    toWork({ who: 'p1', way, at: { x: j.x, y: j.y }, clip: 'gather', seconds: S.clearSeconds(data, j.type), done: () => {
+      const got = ask(() => S.clearJunk(data, s(), j.id)); if (!got) return;
+      sfx('clear'); Object.entries(got).forEach(([k, n], i) => setTimeout(() => floater(view, `+${n} ${t(k)}`, j.x, j.y, .6, 'var(--leaf)'), i * 260));
+    } });
+  }
+  function dial(k, at) {                                        // how far along the work is, shown over the thing itself
+    const old = $('floaters').querySelector('.dial');
+    if (k === null) { old?.remove(); return; }
+    const e = old ?? h('div', { class: 'dial', role: 'progressbar', 'aria-label': 'Work done' }, h('i'));
+    if (!old) $('floaters').append(e);
+    const [x, y] = view.toScreen(at.x, at.y, 1.5);
+    e.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`; e.firstChild.style.transform = `scaleX(${k})`;
+  }
+  const BEAT = { hammer: .55, gather: .9 };                     // seconds for one loop of the movement
   function step(now) {
-    if (!walking) return;
-    const me = folk.get('p1'), d = (now - walking.start) / 1000 * walking.speed, p = along(walking.path, d);
-    if (Math.floor(d / 1.1) !== Math.floor((me.walked ?? 0) / 1.1)) sfx('step');
-    Object.assign(me, { x: p.x, y: p.y, facing: p.facing, walked: d });
-    if (d >= walking.length) { delete me.walked; walking.done(); return; }
-    redrawFolk();
+    if (walking) {
+      const w = walking, me = folk.get(w.who), d = (now - w.start) / 1000 * w.speed, p = along(w.path, d);
+      if (Math.floor(d / 1.1) !== Math.floor((me.walked ?? 0) / 1.1)) sfx('step');
+      Object.assign(me, { x: p.x, y: p.y, z: p.z, facing: p.facing, walked: d });
+      if (d >= w.length) { delete me.walked; walking = null; w.then(); return; }
+      redrawFolk(); return;
+    }
+    if (!work) return;
+    const w = work, me = folk.get(w.who), sec = (now - w.start) / 1000, beats = Math.max(1, Math.round(w.seconds / BEAT[w.clip])), loops = Math.min(beats - 1e-6, sec / w.seconds * beats);
+    w.k = Math.min(1, sec / w.seconds); me.pose = { clip: w.clip, k: loops % 1 };
+    const beat = Math.floor(loops + .15);                       // the blow lands at the end of each loop
+    if (beat !== w.beat) { if (w.clip === 'hammer' ? beat > 0 : beat > w.beat) sfx(w.clip === 'hammer' ? 'knock' : 'step', w.clip === 'hammer' ? {} : { gain: .5 }); w.beat = beat; }
+    if (w.k >= 1) { delete me.pose; work = null; dial(null); if (w.clip === 'hammer') sfx('knock'); w.done(); G.save(); settle(); redraw(); return; }
+    redrawFolk(); dial(w.k, w.at);
   }
-  const redrawFolk = () => paint.show({ things: [...s().junk.map(paint.junk), ...s().structures.map(paint.structure)], sprites: s().buildings.flatMap((b) => paint.building(b)), units: L.people(G.game).filter((q) => folk.has(q.id)).map((q) => ({ type: q.type, ...folk.get(q.id) })) });
+  function redrawFolk() {
+    const st = s();
+    paint.show({ things: [...st.junk.map(paint.junk), ...st.structures.map(paint.structure)], sprites: st.buildings.flatMap((b) => paint.building(b)), units: L.people(G.game).filter((q) => folk.has(q.id)).map((q) => ({ type: q.type, ...folk.get(q.id) })) });
+  }
 
   // ---- sheets
   const start = (type) => { mode = { type, turn: 0, at: null, storey: 0 }; picked = null; closeSheet(); redraw(); };
@@ -251,13 +283,13 @@ export function campScreen(G) {
     enter() {
       document.body.classList.remove('nobar'); $('world').hidden = false; music('camp');
       const st = s(); tiles ??= groundTiles(new Rng(7), st.lot.width, st.lot.depth, { weeds: 9 });
-      view.setGround(tiles); view.setBox(-3, -3, st.lot.width + 3, st.lot.depth + 3); mode = picked = walking = null; settle(true);
+      view.setGround(tiles); view.setBox(-3, -3, st.lot.width + 3, st.lot.depth + 3); mode = picked = walking = work = null; dial(null); for (const f of folk.values()) { delete f.pose; delete f.walked; } settle(true);
       const me = folk.get('p1'); view.lookAt(me?.x ?? 15, me?.y ?? 15, 0, Math.min(.8, Math.max(.5, innerWidth / 1500))); redraw();
     },
-    leave() { mode = picked = walking = null; view.setMarks([]); },
-    frame: step, refresh: () => { settle(); redraw(); },
+    leave() { mode = picked = walking = work = null; dial(null); view.setMarks([]); },
+    frame: step, refresh: () => { if (!walking && !work) settle(); redraw(); },
     tap(px, py) {
-      if (walking) return;
+      if (walking || work) return;
       if (mode?.removing) { const b = s().buildings.find((e) => e.id === mode.removing), p = b && pieceAt(b, px, py); if (p) { const back = ask(() => S.removePiece(data, s(), b.id, p)); if (back) { sfx('take_down'); toast(`Got back ${bag(back)}.`); G.save(); settle(); } redraw(); } return; }
       if (mode?.repairing) { const b = s().buildings.find((e) => e.id === mode.repairing), was = mode.storey; mode.storey = 0; let p = b && pieceAt(b, px, py); if (!p?.broken) p = b && nearestBroken(b, px, py); mode.storey = was; mode.piece = p?.broken ? p : null; redraw(); return; }
       if (mode) { plan(px, py); redraw(); return; }

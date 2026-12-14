@@ -117,6 +117,12 @@ export function removeBuilding(data, s, id) {                  // knock the whol
   s.buildings.splice(s.buildings.indexOf(b), 1);
   return got;
 }
+// How long clearing a pile takes, in seconds: the smallest kind the least, the largest kind the most, the rest in between by size.
+export function clearSeconds(data, type) {
+  const size = (j) => Math.cbrt(j.size[0] * j.size[1] * j.height), all = Object.values(data.junk).map(size), lo = Math.min(...all), hi = Math.max(...all), [least, most] = data.settings.settlement.clearSeconds;
+  return least + (most - least) * (hi > lo ? (size(data.junk[type]) - lo) / (hi - lo) : 0);
+}
+
 // ---- broken panels: repaired in place, for a share of what a new one costs
 export function repairCost(data, piece) { const t = data.kit.pieces[piece.type], share = data.settings.settlement.repairShare; return { price: Math.ceil(t.price * share), materials: part(t.materials, share) }; }
 export function repairPiece(data, s, buildingId, piece, how = 'materials') {
