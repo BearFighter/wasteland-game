@@ -6,8 +6,7 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#221d18">
   <title>Wasteland game</title>
-  <link rel="stylesheet" href="./2dfd3b78e4/app/style.css">
-  <script type="importmap">{ "imports": { "three": "./2dfd3b78e4/art/web/vendor/three/three.module.js", "three/addons/": "./2dfd3b78e4/art/web/vendor/three/addons/" } }</script>
+  <script type="importmap">{ "imports": { "three": "./fa6b8ff89d/art/web/vendor/three/three.module.js", "three/addons/": "./fa6b8ff89d/art/web/vendor/three/addons/" } }</script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/apple-180.png">
@@ -22,7 +21,57 @@
   <div id="sheet" role="dialog" aria-modal="true" hidden></div>
   <div id="toast" role="status"></div>
   <p id="boot">Loading the wasteland…</p>
-  <script type="module" src="./2dfd3b78e4/app/src/main.js"></script>
-  <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch((e) => console.error(e));</script>
+  <style>
+    #gate { position: fixed; inset: 0; z-index: 99; display: grid; place-items: center; padding: 20px; background: #221d18; color: #e9dcc2; font: 600 16px/1.4 system-ui, sans-serif; }
+    #gate[hidden] { display: none; } #gate form { width: min(340px, 100%); display: grid; gap: 12px; } #gate img { width: 112px; height: 112px; margin: 0 auto 4px; }
+    #gate label { display: grid; gap: 4px; } #gate input { min-height: 48px; padding: 8px 12px; border: 1px solid #5d4d3d; border-radius: 6px; background: #1d1813; color: inherit; font: inherit; }
+    #gate button { min-height: 48px; border: 1px solid #d9763f; border-radius: 6px; background: #a94e1f; color: #fff; font: inherit; } #gate button:disabled { opacity: .6; }
+    #gate :focus-visible { outline: 3px solid #f0b48f; outline-offset: 2px; } #gate p { margin: 0; min-height: 1.4em; }
+  </style>
+  <div id="gate" hidden><form>
+    <img src="./icons/icon-192.png" alt="">
+    <label>Name <input name="name" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required></label>
+    <button>Sign in</button>
+    <p role="alert"></p>
+  </form></div>
+  <script>
+    // The sign-in page. The password never leaves the phone: it makes a key here, and that key opens the game's files (tools/lock.py).
+    (async () => {
+      const MAIN = './fa6b8ff89d/app/src/main.js', STYLE = './fa6b8ff89d/app/style.css', VERSION = 'fa6b8ff89d', LOCK = {"id":"89f677b274a25c03","salt":"DF7PEuIitDfgoCbB+jf4Og==","rounds":300000,"slots":{"1e61f7ecb9e44045450252efd62c194e":"yepnnNo6no/f3iDAdgsAOToR/l2UO30eSH47/oyhFG+hjrfonnWECqY330xWJE3vAIP1STSCjGbuwr4a","9c86f3ae6e140e02bb898d19ea05a295":"AWiK55Wh2vhqgl0ZweB7Fy8FrfxKCVz6uhKqisgZB0vlnh88EoD8M8eagG6xd0xAe67gWBTp2rHKuPrL","a969914127464ef2d6083ab6115f244a":"j1ut/9wUKwa8ubWRd1z2GE+BaB9BmqzG3HypAcfpECtITDFOGq9hMwi0Ydt0X6j9K+Kr5UB1ra2QqXmH","b6ac07e6a1d0905acd398f258f714fae":"7A/uLlNPVpu5KqcyuETxel+2jw3j0O27R6OgtzIAYKRCakrgrgRNEXuoi+Fi5uYtTljuvvxpAAcHKBUs","d1e880741598e6a2bab5dad9abe73774":"z2cfy/HkdT+eFxD9f0hbUuqG3/XiaUKXU4NmceUFiDwmeK3ULqxXG0C/DZrsiwhxNR88mGqLsRiLY1Ci","e290345e246ffa7c4de8837156916624":"K/tfpja2L0oOg469bbreN3ClVPY4O9GCzJWOLweB110LqnTPqOGOqQmycF31C5+FXF4xsaY93SzgerT6"}};
+      const gate = document.getElementById('gate'), form = gate.querySelector('form'), say = (t) => { gate.hidden = false; form.querySelector('p').textContent = t; };
+      const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)), hex = (b) => [...b].map((n) => n.toString(16).padStart(2, '0')).join('');
+      const store = (mode, what) => new Promise((yes, no) => { const o = indexedDB.open('wasteland-key', 1); o.onupgradeneeded = () => o.result.createObjectStore('keys'); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction('keys', mode), q = what(t.objectStore('keys')); t.oncomplete = () => { o.result.close(); yes(q.result); }; t.onerror = () => no(t.error); }; });
+      const start = () => {
+        gate.hidden = true; const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = STYLE;
+        css.onload = css.onerror = () => { const s = document.createElement('script'); s.type = 'module'; s.src = MAIN; document.body.append(s); }; document.head.append(css);
+      };
+      // The helper that opens the files (sw.js) has to be in charge of this page, and be the one that came with it.
+      const asks = () => new Promise((yes) => { const c = navigator.serviceWorker.controller; if (!c) return yes(null); const m = new MessageChannel(); m.port1.onmessage = (e) => yes(e.data); c.postMessage('version', [m.port2]); setTimeout(() => yes(null), 700); });
+      async function helper() {
+        navigator.serviceWorker.register('./sw.js').then((r) => r.update()).catch((e) => console.error(e)); let any = null;
+        for (const t = Date.now(); Date.now() - t < 12000;) { const v = await asks(); if (v === VERSION) return true; any = v ?? any; if (any && !navigator.onLine) return true; await new Promise((r) => setTimeout(r, 250)); }
+        return Boolean(any);
+      }
+      if (!('serviceWorker' in navigator) || !window.DecompressionStream || !window.indexedDB) { say('This browser is too old or in private mode. Open the page in a normal, up to date Chrome or Safari.'); form.querySelector('button').disabled = true; return; }
+      const up = helper(); let has = null; try { has = await store('readonly', (s) => s.get(LOCK.id)); } catch (e) { console.error(e); }
+      const go = async () => { if (await up) start(); else say('The game could not start. Close it and open it again.'); };
+      if (has) { go(); return; }
+      say('');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault(); const f = new FormData(form), button = form.querySelector('button'); button.disabled = true; say('Checking…');
+        try {
+          const typed = `${f.get('name').trim().toLowerCase().replace(/\s+/g, ' ')}\n${f.get('password').toLowerCase().replace(/[\s-]/g, '')}`;
+          const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(typed), 'PBKDF2', false, ['deriveBits']);
+          const d = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt: bytes(LOCK.salt), iterations: LOCK.rounds }, base, 512)), who = hex(d.subarray(0, 16)), slot = LOCK.slots[who];
+          if (!slot) { say('That name and password do not match.'); button.disabled = false; return; }
+          const s = bytes(slot), wrap = await crypto.subtle.importKey('raw', d.subarray(32), 'AES-GCM', false, ['decrypt']);
+          const key = await crypto.subtle.importKey('raw', await crypto.subtle.decrypt({ name: 'AES-GCM', iv: s.subarray(0, 12) }, wrap, s.subarray(12)), 'AES-GCM', false, ['decrypt']);
+          await store('readwrite', (k) => { k.clear(); return k.put(key, LOCK.id); });
+          localStorage.setItem('wasteland-who', JSON.stringify({ id: who.slice(0, 8), name: f.get('name').trim() })); form.reset(); say('Opening the game…'); await go();
+        } catch (err) { console.error(err); say('Signing in did not work on this phone. Try again.'); button.disabled = false; }
+      });
+    })();
+  </script>
 </body>
 </html>

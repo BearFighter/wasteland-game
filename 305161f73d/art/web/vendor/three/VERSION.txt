@@ -1,5 +1,0 @@
-three.js r187 (npm three@0.187.0), unmodified files from the published package. MIT licence: see LICENSE.
-addons/ (same package, unmodified, from npm, checksums equal to the ones npm publishes; added 2026-12-14 for loading .glb models):
-  addons/loaders/GLTFLoader.js           sha256-UyrHJuEgA5rLzWz1QyjFesv3tDgXavqmlRJXEm0Rv/E=
-  addons/utils/BufferGeometryUtils.js    sha256-e9oqi6g2srz2fLk41Lnhu10bG8YWgXED7YWMC1gpbOc=
-  addons/utils/SkeletonUtils.js          sha256-sWMqcDIGw9gw3p/L5RVpZ3DQS3GhXua1CvptLDKYyG8=
