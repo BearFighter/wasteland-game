@@ -2,7 +2,7 @@
 // and still starts with a bad signal. The site build fills in VERSION.
 // Rules from web.dev/learn/pwa/update and web.dev/articles/service-worker-lifecycle: one cache per version. A new one takes over at once (skipWaiting), which is
 // safe here because every file sits in a folder named after its contents, so an open page keeps getting the files it was made for.
-const VERSION = '31e4d07364', PREFIX = 'wasteland-', mine = `${PREFIX}${VERSION}`;
+const VERSION = 'a08d3c069f', PREFIX = 'wasteland-', mine = `${PREFIX}${VERSION}`;
 const KIND = { js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', glb: 'model/gltf-binary' };
 
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(mine).then((c) => c.add(new Request('./', { cache: 'no-cache' })))); });
