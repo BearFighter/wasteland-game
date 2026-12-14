@@ -31,7 +31,7 @@ export function painter(view, data) {
   const structure = (e) => { const id = first(`${e.type}_${String(((e.turn % 360) + 360) % 360).padStart(3, '0')}`, e.type); return id ? { sprite: [id, e.x, e.y, 0] } : solid(e.type, data.structures[e.type], e.x, e.y, e.turn); };
   // Broken panels are drawn as pieces of their own, as a low wall until there is a picture for them.
   const kit = { ...data.kit, pieces: { ...data.kit.pieces } }, worn = {};
-  for (const [id, p] of Object.entries(data.kit.pieces)) if (p.shape === 'edge') { worn[id] = S[`kit_${id}_broken_000`] ? `${id}_broken` : 'half_wall'; kit.pieces[`${id}_broken`] = { ...p, height: data.kit.broken.low }; }
+  for (const [id, p] of Object.entries(data.kit.pieces)) if (p.shape === 'edge') { worn[id] = S[`kit_${id}_broken_000`] ? `${id}_broken` : 'half_wall'; kit.pieces[`${id}_broken`] = { ...p, height: worn[id] === 'half_wall' ? data.kit.broken.low : undefined }; }   // with a picture, the corner posts still stand
   const building = (b, cut = 9) => kitSprites({ ...b, pieces: b.pieces.map((p) => (p.broken ? { ...p, type: worn[p.type] } : p)) }, kit).filter((s) => s[3] < (cut + 1) * data.kit.storey - .2);
 
   // Shows one whole scene. units may carry a side, so they stay visible as a faint shape behind walls.
