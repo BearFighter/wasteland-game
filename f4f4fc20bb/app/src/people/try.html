@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><title>Wardrobe: try</title>
+<script type="importmap">{"imports":{"three":"../../../art/web/vendor/three/three.module.js","three/addons/":"../../../art/web/vendor/three/addons/"}}</script>
+<style>body{margin:0;background:#8a7a60;color:#111;font:14px sans-serif}canvas{display:block;margin:8px;max-width:none}</style><div id="log"></div>
+<script type="module">
+  // A bench for the sheet maker: makes sheets and lays the pictures beside those of a figure from the art pipeline. Only for trying things out.
+  import * as THREE from 'three';
+  import { wardrobe } from './parts.js';
+  import { sheetMaker } from './sheet.js';
+  const D = '../../../art/web/data/', get = (f) => fetch(f).then((r) => r.json());
+  const renderer = new THREE.WebGLRenderer({ antialias: false }), man = await get(D + 'manifest.json'), w = await wardrobe(), maker = sheetMaker(renderer, man.light, w.look);
+  // A sheet back from the graphics card, for looking at it.
+  function read(target) {
+    const { width: W, height: H } = target, b = new Uint8Array(W * H * 4), one = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false });
+    const s = new THREE.Scene(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, uniforms: { t: { value: target.texture } }, vertexShader: 'in vec3 position; void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'precision highp float; uniform sampler2D t; out vec4 o; void main() { o = texelFetch(t, ivec2(gl_FragCoord.xy), 0); }', blending: THREE.NoBlending }));
+    m.frustumCulled = false; s.add(m); renderer.setRenderTarget(one); renderer.render(s, new THREE.Camera()); renderer.readRenderTargetPixels(one, 0, 0, W, H, b); renderer.setRenderTarget(null); one.dispose(); return { W, H, b };
+  }
+  function canvas({ W, H, b }, how = 'colour') {
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), d = g.createImageData(W, H);
+    for (let i = 0; i < b.length; i += 4) { const a = b[i + 3]; if (how === 'colour') { for (let k = 0; k < 3; k++) d.data[i + k] = a ? b[i + k] * 255 / a : 0; d.data[i + 3] = a; } else { const v = how === 'depth' ? (b[i] * 256 + b[i + 1] ? (b[i] * 256 + b[i + 1] - 32768) * .9 + 120 : 0) : b[i]; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } }
+    g.putImageData(d, 0, 0); return c;
+  }
+
+  const img = (u) => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = u; });
+  async function load(name) { const set = await get(`${D}figures/${name}/set.json`), src = {}; for (const k of ['objects', 'shade', 'shadows']) src[k] = await Promise.all(set.atlases[k].map((a) => img(D + a.file))); return { src, sprites: set.sprites }; }
+  const back = (s) => ({ src: Object.fromEntries([['objects', 'colour'], ['shade', 'grey'], ['shadows', 'grey']].map(([k, h]) => [k, s.targets[k].map((t) => canvas(read(t), h))])), sprites: s.sprites });
+  function cell(g, { src, sprites }, id, x, y, k) {
+    const sp = sprites[id], sh = sp.shadow, [sx, sy, sw, hh] = sh.rect, t = document.createElement('canvas'); t.width = sw; t.height = hh; const q = t.getContext('2d'); q.drawImage(src.shadows[sh.atlas[1]], sx, sy, sw, hh, 0, 0, sw, hh);
+    const d = q.getImageData(0, 0, sw, hh); for (let i = 0; i < d.data.length; i += 4) { d.data[i + 3] = d.data[i]; d.data[i] = 28; d.data[i + 1] = 26; d.data[i + 2] = 30; } q.putImageData(d, 0, 0);
+    g.imageSmoothingEnabled = true; g.drawImage(t, x - sh.anchor[0] * sh.scale * k, y - sh.anchor[1] * sh.scale * k, sw * sh.scale * k, hh * sh.scale * k);
+    const [a, b, w2, h2] = sp.rect; g.imageSmoothingEnabled = false; g.drawImage(src.objects[sp.atlas[1]], a, b, w2, h2, x - sp.anchor[0] * k, y - sp.anchor[1] * k, w2 * k, h2 * k);
+  }
+  // rows: [[[a sheet, a name], ...], ...]
+  function board(rows, k = 2, dx = 190, dy = 290) {
+    const c = document.createElement('canvas'); c.width = dx * Math.max(...rows.map((r) => r.length)); c.height = dy * rows.length; const g = c.getContext('2d'); g.fillStyle = '#93866e'; g.fillRect(0, 0, c.width, c.height);
+    rows.forEach((r, j) => r.forEach((q, i) => q && cell(g, ...q, dx * (i + .5), dy * (j + .85), k))); return c;
+  }
+  const show = (...list) => { document.querySelectorAll('canvas').forEach((c) => c.remove()); document.body.append(...list); };
+  const ALL = [0, 1, 2, 3, 4, 5, 6, 7], acts = (p, name, list) => list.flatMap(([hold, act, inHand, frames, as = act]) => (frames ?? Array.from({ length: w.frames(hold, act) }, (_, i) => i)).map((f, i, l) => ({ id: (d) => `${name}_${as}${l.length > 1 ? `_${i}` : ''}_${d}`, ...w.put(p, hold, act, f, inHand), facings: ALL, more: { name: `${name}_${as}`, frame: i, frames: l.length } })));
+  Object.assign(window, { load, back, board, show, acts, ALL, THREE, renderer, man, w, maker, read, canvas, get, D, ready: true }); document.getElementById('log').textContent = 'ready';
+</script>
