@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#9b9ea0">
   <title>Wasteland game</title>
-  <script type="importmap">{ "imports": { "three": "./4d258f433a/art/web/vendor/three/three.module.js", "three/addons/": "./4d258f433a/art/web/vendor/three/addons/" } }</script>
+  <script type="importmap">{ "imports": { "three": "./621a28c5f1/art/web/vendor/three/three.module.js", "three/addons/": "./621a28c5f1/art/web/vendor/three/addons/" } }</script>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/apple-180.png">
@@ -43,7 +43,7 @@
   <script>
     // The sign-in page. The password never leaves the phone: it makes a key here, and that key opens the game's files (tools/lock.py).
     (async () => {
-      const MAIN = './4d258f433a/app/src/main.js', STYLE = './4d258f433a/app/style.css', VERSION = '4d258f433a', LOCK = {"id":"89f677b274a25c03","salt":"DF7PEuIitDfgoCbB+jf4Og==","rounds":300000,"slots":{"1e61f7ecb9e44045450252efd62c194e":"yepnnNo6no/f3iDAdgsAOToR/l2UO30eSH47/oyhFG+hjrfonnWECqY330xWJE3vAIP1STSCjGbuwr4a","9c86f3ae6e140e02bb898d19ea05a295":"AWiK55Wh2vhqgl0ZweB7Fy8FrfxKCVz6uhKqisgZB0vlnh88EoD8M8eagG6xd0xAe67gWBTp2rHKuPrL","a969914127464ef2d6083ab6115f244a":"j1ut/9wUKwa8ubWRd1z2GE+BaB9BmqzG3HypAcfpECtITDFOGq9hMwi0Ydt0X6j9K+Kr5UB1ra2QqXmH","b6ac07e6a1d0905acd398f258f714fae":"7A/uLlNPVpu5KqcyuETxel+2jw3j0O27R6OgtzIAYKRCakrgrgRNEXuoi+Fi5uYtTljuvvxpAAcHKBUs","d1e880741598e6a2bab5dad9abe73774":"z2cfy/HkdT+eFxD9f0hbUuqG3/XiaUKXU4NmceUFiDwmeK3ULqxXG0C/DZrsiwhxNR88mGqLsRiLY1Ci","e290345e246ffa7c4de8837156916624":"K/tfpja2L0oOg469bbreN3ClVPY4O9GCzJWOLweB110LqnTPqOGOqQmycF31C5+FXF4xsaY93SzgerT6"}};
+      const MAIN = './621a28c5f1/app/src/main.js', STYLE = './621a28c5f1/app/style.css', VERSION = '621a28c5f1', LOCK = {"id":"89f677b274a25c03","salt":"DF7PEuIitDfgoCbB+jf4Og==","rounds":300000,"slots":{"1e61f7ecb9e44045450252efd62c194e":"yepnnNo6no/f3iDAdgsAOToR/l2UO30eSH47/oyhFG+hjrfonnWECqY330xWJE3vAIP1STSCjGbuwr4a","9c86f3ae6e140e02bb898d19ea05a295":"AWiK55Wh2vhqgl0ZweB7Fy8FrfxKCVz6uhKqisgZB0vlnh88EoD8M8eagG6xd0xAe67gWBTp2rHKuPrL","a969914127464ef2d6083ab6115f244a":"j1ut/9wUKwa8ubWRd1z2GE+BaB9BmqzG3HypAcfpECtITDFOGq9hMwi0Ydt0X6j9K+Kr5UB1ra2QqXmH","b6ac07e6a1d0905acd398f258f714fae":"7A/uLlNPVpu5KqcyuETxel+2jw3j0O27R6OgtzIAYKRCakrgrgRNEXuoi+Fi5uYtTljuvvxpAAcHKBUs","d1e880741598e6a2bab5dad9abe73774":"z2cfy/HkdT+eFxD9f0hbUuqG3/XiaUKXU4NmceUFiDwmeK3ULqxXG0C/DZrsiwhxNR88mGqLsRiLY1Ci","e290345e246ffa7c4de8837156916624":"K/tfpja2L0oOg469bbreN3ClVPY4O9GCzJWOLweB110LqnTPqOGOqQmycF31C5+FXF4xsaY93SzgerT6"}};
       const gate = document.getElementById('gate'), form = gate.querySelector('form'), say = (t) => { gate.hidden = false; form.querySelector('p').textContent = t; };
       const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)), hex = (b) => [...b].map((n) => n.toString(16).padStart(2, '0')).join('');
       const store = (mode, what) => new Promise((yes, no) => { const o = indexedDB.open('wasteland-key', 1); o.onupgradeneeded = () => o.result.createObjectStore('keys'); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction('keys', mode), q = what(t.objectStore('keys')); t.oncomplete = () => { o.result.close(); yes(q.result); }; t.onerror = () => no(t.error); }; });
