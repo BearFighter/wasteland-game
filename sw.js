@@ -2,7 +2,7 @@
 // and still starts with a bad signal. The site build fills in VERSION.
 // Rules from web.dev/learn/pwa/update and web.dev/articles/service-worker-lifecycle: one cache per version. A new one takes over at once (skipWaiting), which is
 // safe here because every file sits in a folder named after its contents, so an open page keeps getting the files it was made for.
-const VERSION = 'ed7e33e969', PREFIX = 'wasteland-', mine = `${PREFIX}${VERSION}`;
+const VERSION = '9dfc264551', PREFIX = 'wasteland-', mine = `${PREFIX}${VERSION}`;
 const KIND = { js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', glb: 'model/gltf-binary' };
 
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(mine).then((c) => c.add(new Request('./', { cache: 'no-cache' })))); });
@@ -21,7 +21,7 @@ async function kept(r, v, e) {                                  // from the phon
   const c = await caches.open(PREFIX + v), had = await c.match(r);
   if (had) return had;
   const got = await fetch(r);
-  if (got.status === 200) { const copy = got.clone(); e.waitUntil(c.put(r, copy).catch(() => {})); }         // a full phone only means it is fetched again
+  if (got.status === 200 && !new URL(r).pathname.includes('/figures/')) { const copy = got.clone(); e.waitUntil(c.put(r, copy).catch(() => {})); }         // figure atlases stay out of Cache Storage: at ~190 MB they would blow the phone's quota and evict the small app files that matter; versioned URLs still ride the HTTP cache
   return got;
 }
 async function opened(url, kind, v, e) {
